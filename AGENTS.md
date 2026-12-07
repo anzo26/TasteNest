@@ -46,9 +46,8 @@ Backend testi potrebujejo dosegljivo testno bazo PostgreSQL. `backend/vitest.con
 
 ## Projektni skills
 
-- Ko bo obstajal `.agents/skills/add-api-endpoint/SKILL.md`, ga pred dodajanjem ali spremembo končne točke API preberi in upoštevaj.
-- Ko bo obstajal `.agents/skills/write-tests/SKILL.md`, ga pred pisanjem ali spreminjanjem testov preberi in upoštevaj.
-- Ti poti označujeta prihodnja projektna skills; če datoteki še ne obstajata, ne predpostavljaj njune vsebine.
+- Pred dodajanjem ali spremembo končne točke API preberi in upoštevaj `.agents/skills/add-api-endpoint/SKILL.md`.
+- Pred pisanjem ali spreminjanjem testov preberi in upoštevaj `.agents/skills/write-tests/SKILL.md`.
 
 ## Konvencije iz obstoječe kode
 

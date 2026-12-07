@@ -1029,6 +1029,16 @@ textarea:focus {
   font-size: clamp(2.2rem, 1.5rem + 2.6vw, 3.4rem);
 }
 
+.favorite-action {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+
+.favorite-action .alert {
+  margin: 0;
+}
+
 .recipe-lead {
   font-size: 1.15rem;
   color: var(--color-muted);
