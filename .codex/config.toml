@@ -1,0 +1,43 @@
+approval_policy = "on-request"
+approvals_reviewer = "user"
+default_permissions = "tastenest"
+
+[features]
+hooks = true
+
+[permissions.tastenest]
+extends = ":workspace"
+
+[permissions.tastenest.filesystem]
+":root" = "deny"
+":minimal" = "read"
+
+[permissions.tastenest.filesystem.":workspace_roots"]
+"**/.env" = "deny"
+"**/.env.*" = "deny"
+"**/*.pem" = "deny"
+"**/*.key" = "deny"
+"**/id_rsa" = "deny"
+"**/id_ed25519" = "deny"
+"backend/prisma/migrations" = "read"
+".github/workflows" = "read"
+"backend/Dockerfile" = "read"
+"backend/src/config.js" = "read"
+"frontend/public/_redirects" = "read"
+
+[permissions.tastenest.network]
+enabled = false
+
+[[hooks.PostToolUse]]
+matcher = "^(Bash|apply_patch)$"
+
+[[hooks.PostToolUse.hooks]]
+type = "command"
+command = 'python3 "$(git rev-parse --show-toplevel)/.codex/hooks/eslint_changed.py"'
+timeout = 60
+statusMessage = "Checking changed JavaScript with ESLint"
+
+[mcp_servers.playwright]
+command = "npx"
+args = ["-y", "@playwright/mcp@latest", "--headless", "--isolated"]
+startup_timeout_sec = 60

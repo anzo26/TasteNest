@@ -10,6 +10,11 @@ export async function update(req, res) {
   res.json({ recipe });
 }
 
+export async function remove(req, res) {
+  await recipeService.deleteRecipe(req.user, req.valid.params.id);
+  res.status(204).end();
+}
+
 export async function get(req, res) {
   res.json({ recipe: await recipeService.getRecipe(req.params.id, req.user) });
 }
