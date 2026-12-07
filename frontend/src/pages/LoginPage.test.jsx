@@ -5,7 +5,7 @@ import { Route, Routes } from 'react-router';
 import Layout from '../components/Layout.jsx';
 import LoginPage from './LoginPage.jsx';
 import RequireAuth from '../components/RequireAuth.jsx';
-import { EMPTY_CATALOG, mockApi, renderApp, renderWithProviders } from '../test/utils.jsx';
+import { AUTHOR, EMPTY_CATALOG, mockApi, renderApp, renderWithProviders } from '../test/utils.jsx';
 
 const USER = { id: 'u1', name: 'Maja Novak', email: 'maja@example.com', role: 'USER' };
 
@@ -111,5 +111,40 @@ describe('RequireAuth', () => {
     await logIn();
 
     expect(await screen.findByRole('heading', { name: 'Dostop ni dovoljen' })).toBeInTheDocument();
+  });
+
+  it.each([
+    { path: '/priljubljeni', account: USER, heading: 'Priljubljeni recepti' },
+    { path: '/moji-recepti', account: AUTHOR, heading: 'Moji recepti' },
+  ])('logs out deliberately from $path without a session-expiry warning', async ({ path, account, heading }) => {
+    mockApi({
+      'GET /recipes/favorites': { body: { recipes: [{
+        id: 'r1', title: 'Testni recept', prepMinutes: 10, baseServings: 2,
+        category: { name: 'Juhe' },
+      }] } },
+      'GET /recipes/mine': { body: { recipes: [] } },
+    });
+    const user = userEvent.setup();
+    renderApp(path, { user: account });
+    expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
+    if (path === '/priljubljeni') {
+      expect(await screen.findByText('Testni recept')).toBeInTheDocument();
+    }
+
+    await user.click(screen.getByRole('button', { name: 'Odjava' }));
+
+    expect(await screen.findByRole('heading', { name: 'Prijava' })).toBeInTheDocument();
+    expect(screen.queryByText('Prijava je potrebna ali je potekla. Za nadaljevanje se prijavite.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Testni recept')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Priljubljeni recepti' })).not.toBeInTheDocument();
+  });
+
+  it.each(['/priljubljeni', '/moji-recepti'])('keeps the login warning for a guest opening %s directly', async (path) => {
+    const fetchMock = mockApi({});
+    renderApp(path);
+
+    expect(await screen.findByRole('heading', { name: 'Prijava' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Prijava je potrebna ali je potekla.');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

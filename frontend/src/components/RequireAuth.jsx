@@ -6,10 +6,10 @@ import { useAuth } from '../context/AuthContext.jsx';
  * sent to the login page and returned afterwards.
  */
 export default function RequireAuth({ roles, children }) {
-  const { user } = useAuth();
+  const { user, logoutIntent } = useAuth();
   const location = useLocation();
 
-  if (!user) return <Navigate to="/prijava" replace state={{ from: location.pathname }} />;
+  if (!user) return <Navigate to="/prijava" replace state={logoutIntent ? null : { from: location.pathname }} />;
 
   if (roles && !roles.includes(user.role)) {
     return (

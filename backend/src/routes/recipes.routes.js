@@ -61,14 +61,20 @@ const searchQuery = z.object({
 });
 
 const author = [authenticate, requireRole('AUTHOR')];
+const favoriteUser = [authenticate, requireRole('USER', 'AUTHOR')];
+const favoriteParams = z.object({ id: z.string().refine(isUuid, 'Neveljaven ID recepta.') });
 
 export const recipesRouter = Router();
 
 recipesRouter.get('/', validate({ query: searchQuery }), recipes.search);
 recipesRouter.get('/mine', ...author, recipes.listMine);
+recipesRouter.get('/favorites', ...favoriteUser, recipes.listFavorites);
 recipesRouter.get('/:id', optionalAuth, recipes.get);
+recipesRouter.get('/:id/favorite', ...favoriteUser, validate({ params: favoriteParams }), recipes.getFavorite);
 recipesRouter.post('/', ...author, validate({ body: recipeFields }), recipes.create);
+recipesRouter.post('/:id/favorite', ...favoriteUser, validate({ params: favoriteParams }), recipes.addFavorite);
 recipesRouter.patch('/:id', ...author, validate({ body: recipeFields.partial() }), recipes.update);
+recipesRouter.delete('/:id/favorite', ...favoriteUser, validate({ params: favoriteParams }), recipes.removeFavorite);
 recipesRouter.delete('/:id', ...author, (req, _res, next) => {
   if (!isUuid(req.params.id)) return next(notFound('Recept ne obstaja.'));
   next();

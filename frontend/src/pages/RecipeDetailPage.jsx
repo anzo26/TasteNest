@@ -1,9 +1,93 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import Icon from '../components/Icon.jsx';
 import RecipeImage from '../components/RecipeImage.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatQuantity, formatServings, splitSteps } from '../services/format.js';
+
+function FavoriteAction({ recipeId, request }) {
+  const [result, setResult] = useState(null);
+  const [pending, setPending] = useState(false);
+  const pendingRef = useRef(false);
+  const revisionRef = useRef(0);
+  const current = result?.recipeId === recipeId && result?.request === request ? result : null;
+
+  const load = useCallback(async () => {
+    const revision = ++revisionRef.current;
+    setResult({ recipeId, request, phase: 'loading' });
+    try {
+      const { isFavorite } = await request(`/recipes/${recipeId}/favorite`);
+      if (revisionRef.current === revision) {
+        setResult({ recipeId, request, phase: 'ready', isFavorite });
+      }
+    } catch (error) {
+      if (revisionRef.current === revision) {
+        setResult({ recipeId, request, phase: 'error', error: error.message });
+      }
+    }
+  }, [recipeId, request]);
+
+  useEffect(() => {
+    const revision = ++revisionRef.current;
+    request(`/recipes/${recipeId}/favorite`)
+      .then(({ isFavorite }) => {
+        if (revisionRef.current === revision) setResult({ recipeId, request, phase: 'ready', isFavorite });
+      })
+      .catch((error) => {
+        if (revisionRef.current === revision) setResult({ recipeId, request, phase: 'error', error: error.message });
+      });
+    return () => { revisionRef.current += 1; };
+  }, [recipeId, request]);
+
+  const toggle = async () => {
+    if (pendingRef.current || current?.phase !== 'ready') return;
+    pendingRef.current = true;
+    setPending(true);
+    const revision = ++revisionRef.current;
+    const previous = current.isFavorite;
+    try {
+      await request(`/recipes/${recipeId}/favorite`, { method: previous ? 'DELETE' : 'POST' });
+      if (revisionRef.current === revision) {
+        setResult({ recipeId, request, phase: 'ready', isFavorite: !previous });
+      }
+    } catch (error) {
+      if (revisionRef.current !== revision) return;
+      if (error.status === 0) {
+        await load();
+      } else if (error.status === 404) {
+        setResult({ recipeId, request, phase: 'error', error: 'Recept ni več dostopen. Poskusite znova.' });
+      } else {
+        setResult({ recipeId, request, phase: 'ready', isFavorite: previous, error: error.message });
+      }
+    } finally {
+      pendingRef.current = false;
+      if (revisionRef.current === revision || revisionRef.current === revision + 1) setPending(false);
+    }
+  };
+
+  if (!current || current.phase === 'loading') {
+    return <p className="muted" role="status">Preverjanje priljubljenih …</p>;
+  }
+
+  if (current.phase === 'error') {
+    return (
+      <div className="favorite-action">
+        <p className="alert" role="alert">{current.error}</p>
+        <button type="button" className="button button-secondary" onClick={load}>Poskusi znova</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="favorite-action">
+      <button type="button" className="button button-secondary" aria-pressed={current.isFavorite}
+        disabled={pending} onClick={toggle}>
+        {pending ? 'Shranjevanje …' : current.isFavorite ? 'Odstrani iz priljubljenih' : 'Dodaj med priljubljene'}
+      </button>
+      {current.error && <p className="alert" role="alert">{current.error}</p>}
+    </div>
+  );
+}
 
 export default function RecipeDetailPage() {
   const { id } = useParams();
@@ -106,6 +190,9 @@ export default function RecipeDetailPage() {
               <Icon name="edit" size={18} />
               Uredi recept
             </Link>
+          )}
+          {recipe.status === 'PUBLISHED' && ['USER', 'AUTHOR'].includes(user?.role) && (
+            <FavoriteAction key={`${user.id}:${recipe.id}`} recipeId={recipe.id} request={request} />
           )}
         </div>
       </div>

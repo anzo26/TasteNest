@@ -10,14 +10,20 @@ const AuthContext = createContext(null);
  */
 export function AuthProvider({ children, initialSession = null }) {
   const [session, setSession] = useState(initialSession);
+  const [logoutIntent, setLogoutIntent] = useState(false);
 
   const login = useCallback(async (credentials) => {
     const { token, user } = await loginRequest(credentials);
+    setLogoutIntent(false);
     setSession({ token, user });
     return user;
   }, []);
 
-  const logout = useCallback(() => setSession(null), []);
+  const logout = useCallback(() => {
+    setLogoutIntent(true);
+    setSession(null);
+  }, []);
+  const clearLogoutIntent = useCallback(() => setLogoutIntent(false), []);
 
   // Authenticated API call; an expired or revoked token ends the session.
   const request = useCallback(async (path, options = {}) => {
@@ -30,8 +36,8 @@ export function AuthProvider({ children, initialSession = null }) {
   }, [session]);
 
   const value = useMemo(
-    () => ({ user: session?.user ?? null, isAuthenticated: Boolean(session), login, logout, request }),
-    [session, login, logout, request],
+    () => ({ user: session?.user ?? null, isAuthenticated: Boolean(session), login, logout, request, logoutIntent, clearLogoutIntent }),
+    [session, login, logout, request, logoutIntent, clearLogoutIntent],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

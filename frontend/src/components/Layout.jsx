@@ -8,7 +8,7 @@ export default function Layout() {
 
   const onLogout = () => {
     logout();
-    navigate('/');
+    navigate('/prijava', { replace: true, state: null });
   };
 
   return (
@@ -23,6 +23,7 @@ export default function Layout() {
           <nav className="nav" aria-label="Glavna navigacija">
             <NavLink to="/" end>Recepti</NavLink>
             {user?.role === 'AUTHOR' && <NavLink to="/moji-recepti">Moji recepti</NavLink>}
+            {['USER', 'AUTHOR'].includes(user?.role) && <NavLink to="/priljubljeni">Priljubljeni recepti</NavLink>}
             {user ? (
               <div className="nav-user">
                 <span className="avatar" aria-hidden="true">{user.name.trim().charAt(0).toUpperCase()}</span>
