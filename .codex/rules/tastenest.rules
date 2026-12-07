@@ -1,0 +1,14 @@
+prefix_rule(pattern = ["git", "commit"], decision = "prompt")
+prefix_rule(pattern = ["git", "push"], decision = "prompt")
+prefix_rule(pattern = ["gh", "pr", "create"], decision = "prompt")
+
+prefix_rule(pattern = ["rm", ["-rf", "-fr"]], decision = "forbidden",
+            justification = "Ne izvajaj rm -rf; uporabi pregled in ciljno spremembo.")
+prefix_rule(pattern = ["git", "push", ["--force", "-f"]], decision = "forbidden",
+            justification = "Prisilni push je prepovedan.")
+prefix_rule(pattern = ["git", "reset", "--hard"], decision = "forbidden")
+prefix_rule(pattern = ["git", "clean"], decision = "prompt")
+
+prefix_rule(pattern = ["prisma", "migrate", "reset"], decision = "prompt")
+prefix_rule(pattern = ["prisma", "db", "push"], decision = "prompt")
+prefix_rule(pattern = ["npm", "run", "db:reset"], decision = "prompt")

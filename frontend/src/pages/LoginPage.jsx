@@ -36,6 +36,7 @@ export default function LoginPage() {
   return (
     <AuthLayout title="Prijava" intro="Dobrodošli nazaj! Prijavite se za objavljanje in načrtovanje obrokov.">
       <form className="form" onSubmit={onSubmit} noValidate>
+        {location.state?.from && <p className="alert" role="alert">Prijava je potrebna ali je potekla. Za nadaljevanje se prijavite.</p>}
         {error && <p className="alert" role="alert">{error}</p>}
 
         <FormField label="E-naslov" name="email" type="email" autoComplete="email"

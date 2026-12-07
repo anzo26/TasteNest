@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
 import { authenticate, optionalAuth, requireRole } from '../middleware/auth.js';
+import { notFound } from '../utils/httpError.js';
+import { isUuid } from '../utils/ids.js';
 import * as recipes from '../controllers/recipes.controller.js';
 
 export const UNITS = ['g', 'kg', 'ml', 'l', 'kos'];
@@ -67,3 +69,7 @@ recipesRouter.get('/mine', ...author, recipes.listMine);
 recipesRouter.get('/:id', optionalAuth, recipes.get);
 recipesRouter.post('/', ...author, validate({ body: recipeFields }), recipes.create);
 recipesRouter.patch('/:id', ...author, validate({ body: recipeFields.partial() }), recipes.update);
+recipesRouter.delete('/:id', ...author, (req, _res, next) => {
+  if (!isUuid(req.params.id)) return next(notFound('Recept ne obstaja.'));
+  next();
+}, validate({ params: z.object({ id: z.string().refine(isUuid) }) }), recipes.remove);

@@ -1291,6 +1291,46 @@ textarea:focus {
   color: var(--color-primary-dark);
 }
 
+.recipe-table-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.recipe-table-actions .button {
+  min-height: 44px;
+}
+
+.button-delete {
+  color: var(--color-error);
+}
+
+.button-delete:hover {
+  color: var(--color-error);
+  background: var(--color-error-bg);
+}
+
+.delete-dialog {
+  width: min(28rem, calc(100% - 2rem));
+  max-width: none;
+  padding: 1.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-lift);
+}
+
+.delete-dialog::backdrop {
+  background: color-mix(in srgb, var(--color-text) 55%, transparent);
+}
+
+.delete-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
 /* ---------- Responsive ---------- */
 @media (max-width: 860px) {
   .recipe-hero,
@@ -1332,6 +1372,11 @@ textarea:focus {
 
   .recipe-table-row .badge {
     display: none;
+  }
+
+  .recipe-table-actions {
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .recipe-thumb {

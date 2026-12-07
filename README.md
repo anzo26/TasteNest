@@ -57,12 +57,30 @@ Zapisi utemeljujejo že izbrano zasnovo, obravnavane alternative in posledice od
 - [ADR-0005 – Avtentikacija z JWT](docs/adr/0005-jwt-avtentikacija.md)
 - [ADR-0006 – REST API](docs/adr/0006-rest-api.md)
 
+## Agentno programiranje
+
+Pri razvoju smo uporabili **OpenAI Codex CLI 0.172.0**. Agenta zaženete v korenu repozitorija:
+
+```bash
+cd /pot/do/TasteNest
+codex
+```
+
+[AGENTS.md](AGENTS.md) določa strukturo projekta, razvojno vejo, ukaze za preverjanje, konvencije in varnostne omejitve za delo agenta. Projektna skilla sta [add-api-endpoint](.agents/skills/add-api-endpoint/SKILL.md) za dodajanje REST poti z validacijo, preverjanjem pravic in razdelitvijo med usmerjevalnik, kontroler ter servis, in [write-tests](.agents/skills/write-tests/SKILL.md) za teste Vitest, Supertest in React Testing Library, vključno z varnim preverjanjem namenske testne baze.
+
+[Konfiguracija Codex](.codex/config.toml) določa potrjevanje dejanj, omejitve dostopa do skrivnosti in produkcijskih datotek ter izključen omrežni dostop. [Pravila ukazov](.codex/rules/tastenest.rules) zahtevajo potrditev za commit, push in ustvarjanje Pull Requesta ter omejujejo destruktivne ukaze in ponastavitve baze. Konfiguriran [PostToolUse hook](.codex/hooks/eslint_changed.py) po klicih `Bash` ali `apply_patch` preveri spremenjene datoteke JavaScript in JSX z lokalnim ESLint; neuspešen pregled blokira nadaljnji korak.
+
+Konfiguriran je tudi **Playwright MCP** za preverjanje aplikacije v izoliranem brskalniku brez prikaza. Z njim smo na lokalnem frontendu (`http://localhost:5173`) in API-ju (`http://localhost:3000/api`) preverili ustvarjanje ter brisanje začasnega recepta: `DELETE` je vrnil `204`, ponovni `GET` pa `404`. Pri razvoju funkcionalnosti brisanja recepta smo sledili zaporedju [specifikacija](docs/specs/001-brisanje-recepta/spec.md) → [tehnični načrt](docs/specs/001-brisanje-recepta/plan.md) → [naloge](docs/specs/001-brisanje-recepta/tasks.md) → implementacija in testi. Pred zaključkom se za frontend in backend izvedeta lint in testi; za frontend tudi build. Zaključno preverjanje je uspelo: backend 97/97 testov, frontend 92/92 testov ter uspešni lint obeh paketov in frontend build.
+
 ## Predvidena struktura projekta
 
-Spodnja struktura vključuje načrtovane izvedbene datoteke; trenutno obstajajo dokumentacija, README, `.gitignore` ter prazni mapi `frontend/` in `backend/` z datotekama `.gitkeep`.
+Spodaj je izsek dejanske strukture projekta; podrobnosti so v imenikih posameznih paketov.
 
 ```text
 TasteNest/
+├── AGENTS.md
+├── .agents/skills/                  # Projektna navodila za API in teste
+├── .codex/                          # Konfiguracija, pravila in ESLint hook
 ├── frontend/
 │   ├── src/
 │   │   ├── components/
@@ -90,6 +108,7 @@ TasteNest/
 │   ├── 05-uporabniske-zgodbe.md
 │   ├── 06-wireframes.md
 │   ├── 07-vizualna-podoba.md
+│   ├── specs/001-brisanje-recepta/  # Specifikacija, načrt in naloge
 │   ├── wireframes/                 # Izvirniki SVG in WF-01–WF-03 v PNG
 │   └── adr/                        # Predloga in oštevilčene odločitve
 ├── docker-compose.yml
@@ -175,7 +194,7 @@ cd backend && npm test     # integracijski testi API (potrebna je zagnana baza)
 cd frontend && npm test    # testi komponent in odjemalca API (jsdom)
 ```
 
-Integracijski testi backenda uporabljajo bazo iz `TEST_DATABASE_URL` (`tastenest_test`), pred zagonom nanjo uveljavijo migracije in jo med testi praznijo. Testi se samodejno izvedejo tudi na vsakem Pull Requestu (GitHub Actions, `.github/workflows/ci.yml`).
+Integracijski testi backenda uporabljajo bazo iz `TEST_DATABASE_URL` (`tastenest_test`), pred zagonom nanjo uveljavijo migracije in jo med testi praznijo. Testi se samodejno izvedejo tudi na vsakem Pull Requestu (GitHub Actions, `.github/workflows/ci-cd.yml`).
 
 `.env` in skrivnosti se ne vključujejo v Git; vzorčne datoteke `.env.example`, shema Prisma in migracije se vključujejo.
 

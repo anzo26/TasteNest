@@ -24,6 +24,7 @@ logs/
 *.swp
 *.swo
 *~
+.playwright-mcp/*.yml
 
 # Lokalne nastavitve okolja; vzorci brez skrivnosti ostanejo vključeni
 .env

@@ -1,8 +1,9 @@
 import { prisma } from '../db.js';
-import { badRequest, forbidden, notFound } from '../utils/httpError.js';
+import { badRequest, conflict, forbidden, notFound } from '../utils/httpError.js';
 import { isUuid } from '../utils/ids.js';
 
 const RECIPE_NOT_FOUND = 'Recept ne obstaja.';
+const RECIPE_HAS_REFERENCES = 'Recepta ni mogoče izbrisati, ker je povezan z drugimi podatki.';
 
 const recipeInclude = {
   author: { select: { id: true, name: true } },
@@ -91,6 +92,37 @@ export async function updateRecipe(user, id, data) {
     include: recipeInclude,
   });
   return toRecipeDto(recipe);
+}
+
+export async function deleteRecipe(user, id) {
+  try {
+    await prisma.$transaction(async (tx) => {
+      const recipe = await tx.recipe.findUnique({ where: { id }, select: { authorId: true } });
+      if (!recipe) throw notFound(RECIPE_NOT_FOUND);
+      if (recipe.authorId !== user.id) throw forbidden('Izbrišete lahko samo svoje recepte.');
+
+      const references = await Promise.all([
+        tx.comment.findFirst({ where: { recipeId: id }, select: { id: true } }),
+        tx.rating.findFirst({ where: { recipeId: id }, select: { id: true } }),
+        tx.favorite.findFirst({ where: { recipeId: id }, select: { recipeId: true } }),
+        tx.plannedMeal.findFirst({ where: { recipeId: id }, select: { id: true } }),
+      ]);
+      if (references.some(Boolean)) throw conflict(RECIPE_HAS_REFERENCES);
+
+      // The FK constraints still guard against references created after the reads.
+      await tx.recipe.delete({ where: { id, authorId: user.id } });
+    });
+  } catch (error) {
+    if (error.code === 'P2003') throw conflict(RECIPE_HAS_REFERENCES);
+    // No automatic retry: the failed transaction rolled back and the caller can retry.
+    if (error.code === 'P2034') throw conflict('Brisanje je trčilo ob drugo spremembo. Poskusite znova.');
+    if (error.code === 'P2025') {
+      const current = await prisma.recipe.findUnique({ where: { id }, select: { authorId: true } });
+      if (current && current.authorId !== user.id) throw forbidden('Izbrišete lahko samo svoje recepte.');
+      throw notFound(RECIPE_NOT_FOUND);
+    }
+    throw error;
+  }
 }
 
 /** Published recipes are public; hidden ones remain visible to their author only. */
