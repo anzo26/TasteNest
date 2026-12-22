@@ -1,0 +1,80 @@
+name: Agent Security Scan
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.agents/**'
+      - '.codex/**'
+      - 'AGENTS.md'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  agent-scan:
+    name: agent-scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Run Aguara security scan
+        id: scan
+        run: |
+          report="$RUNNER_TEMP/agent-scan.log"
+
+          if docker run --rm \
+            --network none \
+            -v "$GITHUB_WORKSPACE:/repo:ro" \
+            -w /repo \
+            ghcr.io/garagon/aguara:0.31.0 \
+            scan .agents/skills .codex/config.toml AGENTS.md \
+            --project-policy ignore \
+            --fail-on-empty \
+            --fail-on high \
+            --no-color > "$report" 2>&1
+          then
+            status=0
+          else
+            status=$?
+          fi
+
+          summary=$(grep -oE '[0-9]+ files scanned · [0-9]+ findings' \
+            "$report" | tail -n 1 || true)
+
+          if [ -z "$summary" ] && [ "$status" -eq 0 ]; then
+            status=2
+          fi
+
+          echo "summary=${summary:-Pregled ni bil dokončan.}" >> "$GITHUB_OUTPUT"
+          echo "Izhodna koda: $status"
+          echo "${summary:-Pregled ni bil dokončan.}"
+
+          exit "$status"
+
+      - name: Post results to pull request
+        if: always() && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SCAN_RESULT: ${{ steps.scan.outcome }}
+          SCAN_SUMMARY: ${{ steps.scan.outputs.summary }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh pr comment "$PR_NUMBER" \
+            --repo "$GITHUB_REPOSITORY" \
+            --body "$(cat <<EOF
+          ### Agent Security Scan – Aguara
+
+          - Rezultat: **$SCAN_RESULT**
+          - Ugotovitve: $SCAN_SUMMARY
+          - Prag neuspeha: HIGH
+          - Samodejni zagon MCP: izklopljen
+          - [Podrobnosti zagona]($RUN_URL)
+          EOF
+          )"
