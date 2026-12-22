@@ -48,6 +48,7 @@ Backend testi potrebujejo dosegljivo testno bazo PostgreSQL. `backend/vitest.con
 
 - Pred dodajanjem ali spremembo končne točke API preberi in upoštevaj `.agents/skills/add-api-endpoint/SKILL.md`.
 - Pred pisanjem ali spreminjanjem testov preberi in upoštevaj `.agents/skills/write-tests/SKILL.md`.
+- Ko uporabnik zahteva pregled skladnosti izbranega združenega PR-ja, uporabi [review-spec-adr](.agents/skills/review-spec-adr/SKILL.md) za primerjavo dejanskih sprememb s specifikacijami in ADR-ji ob združitvi. Komentar in morebitni issue pripravi kot osnutka, za objavo pa pridobi izrecno potrditev uporabnika.
 
 ## Konvencije iz obstoječe kode
 

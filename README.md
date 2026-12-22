@@ -66,7 +66,7 @@ cd /pot/do/TasteNest
 codex
 ```
 
-[AGENTS.md](AGENTS.md) določa strukturo projekta, razvojno vejo, ukaze za preverjanje, konvencije in varnostne omejitve za delo agenta. Projektna skilla sta [add-api-endpoint](.agents/skills/add-api-endpoint/SKILL.md) za dodajanje REST poti z validacijo, preverjanjem pravic in razdelitvijo med usmerjevalnik, kontroler ter servis, in [write-tests](.agents/skills/write-tests/SKILL.md) za teste Vitest, Supertest in React Testing Library, vključno z varnim preverjanjem namenske testne baze.
+[AGENTS.md](AGENTS.md) določa strukturo projekta, razvojno vejo, ukaze za preverjanje, konvencije in varnostne omejitve za delo agenta. Projektni skilli pokrivajo dodajanje REST poti z validacijo in preverjanjem pravic, pisanje testov z varno uporabo namenske testne baze ter pregled skladnosti združenih PR-jev. [add-api-endpoint](.agents/skills/add-api-endpoint/SKILL.md), [write-tests](.agents/skills/write-tests/SKILL.md), [review-spec-adr](.agents/skills/review-spec-adr/SKILL.md)
 
 [Konfiguracija Codex](.codex/config.toml) določa potrjevanje dejanj, omejitve dostopa do skrivnosti in produkcijskih datotek ter izključen omrežni dostop. [Pravila ukazov](.codex/rules/tastenest.rules) zahtevajo potrditev za commit, push in ustvarjanje Pull Requesta ter omejujejo destruktivne ukaze in ponastavitve baze. Konfiguriran [PostToolUse hook](.codex/hooks/eslint_changed.py) po klicih `Bash` ali `apply_patch` preveri spremenjene datoteke JavaScript in JSX z lokalnim ESLint; neuspešen pregled blokira nadaljnji korak.
 
@@ -79,7 +79,7 @@ Spodaj je izsek dejanske strukture projekta; podrobnosti so v imenikih posamezni
 ```text
 TasteNest/
 ├── AGENTS.md
-├── .agents/skills/                  # Projektna navodila za API in teste
+├── .agents/skills/                  # Projektna navodila za API, teste in pregled skladnosti
 ├── .codex/                          # Konfiguracija, pravila in ESLint hook
 ├── frontend/
 │   ├── src/
@@ -226,7 +226,6 @@ Aplikacija TasteNest uporablja avtomatiziran CI/CD cevovod z GitHub Actions. Wor
 | **E2E** | Playwright izvede pet glavnih uporabniških tokov. Ob napaki shrani videoposnetek in objavi povezavo na PR. |
 | **MegaLinter** | Preveri kakovost kode, podvajanje kode, varnostne težave in ranljivosti odvisnosti. |
 | **Agent Security Scan** | Aguara pregleda skille in konfiguracije agentov ob relevantnih spremembah, brez zagona MCP strežnikov. |
-| **Spec and ADR Compliance Review** | GitHub Copilot CLI po združitvi PR v `main` preveri skladnost s specifikacijami in ADR-ji. Ločen job objavi povzetek in ob dokazanih neskladnostih ustvari največ en issue. |
 
 Job `deploy` se izvede samo, če so jobi `lint`, `build` in `test` uspešni. Pred združitvijo Pull Requesta so obvezna preverjanja `lint`, `build`, `test`, `e2e` in `megalinter`.
 
@@ -234,9 +233,9 @@ Za deployment se uporabljajo artefakti iz faze `build`, brez ponovne gradnje apl
 
 ### Pregled skladnosti s specifikacijami in ADR-ji
 
-[Workflow za pregled](.github/workflows/spec-adr-review.yml) ob združitvi PR v `main` neposredno zažene uradni paket `@github/copilot` s parametroma `--model fusion --fusion-tier standard`. Neposredni CLI nadomešča GitHub Agentic Workflows (gh-aw), ker naročnina GitHub Copilot Student omejuje neposredno izbiro posameznih modelov. CLI za sklepanje uporablja obstoječi repozitorijski secret `COPILOT_GITHUB_TOKEN` z dovoljenjem Copilot Requests.
+Pri GitHub Agentic Workflows (gh-aw) je pregled naletel na omejitve pri izbiri modelov v naročnini GitHub Copilot Student. Tudi nadomestni workflow z neposrednim zagonom GitHub Copilot CLI v načinu Fusion se ni uspešno izvedel. Zato za fakultetno nalogo uporabljamo dovoljeno alternativno izvedbo s projektnim skillom. [review-spec-adr](.agents/skills/review-spec-adr/SKILL.md)
 
-Pregled prebere dejanski diff PR-ja prek GitHub API-ja ter specifikacije, ADR-je in `AGENTS.md` iz končnega commita združitve. [Navodila za pregled](.github/prompts/spec-adr-review.md) se naložijo iz revizije workflowa. Copilot ima samo orodje za branje, MCP strežniki so izklopljeni. Ločen job z dovoljenji za komentarje in issues preveri obliko JSON in sklice, preden objavi povzetek. Ponovni zagon posodobi obstoječi komentar in uporabi morebitni že ustvarjeni issue za isti PR, tudi če je zaprt. Napaka CLI ali neveljaven rezultat ustavi objavo.
+Za pregled v Codexu navedite skill `review-spec-adr` in številko ali povezavo do združenega PR-ja. Agent z bralnim dostopom pregleda dejanski diff in zahteve iz končnega commita združitve, nato pripravi kratek povzetek, osnutek komentarja ter ob dokazanem neskladju predlog za GitHub issue. Objava komentarja in ustvarjanje issue zahtevata izrecno potrditev uporabnika.
 
 ### Nameščena aplikacija
 
