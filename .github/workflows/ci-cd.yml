@@ -16,7 +16,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - &setup_app_node
+        name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -49,14 +50,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: |
-            frontend/package-lock.json
-            backend/package-lock.json
+      - *setup_app_node
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -143,14 +137,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: |
-            frontend/package-lock.json
-            backend/package-lock.json
+      - *setup_app_node
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -304,6 +291,144 @@ jobs:
 
             if (REPORT_URL) lines.push(`[HTML-poročilo](${REPORT_URL})`);
             if (VIDEO_URL) lines.push(`[Prenesi videoposnetke neuspešnih testov](${VIDEO_URL})`);
+
+            await github.rest.issues.createComment({
+              ...context.repo,
+              issue_number: context.issue.number,
+              body: lines.join('\n\n'),
+            });
+
+  megalinter:
+    name: megalinter
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+
+    outputs:
+      report_url: ${{ steps.report.outputs.artifact-url }}
+      file_count: ${{ steps.changes.outputs.file_count }}
+      scan_outcome: ${{ steps.scan.outcome }}
+
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Prepare changed files
+        id: changes
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          scan_dir="$RUNNER_TEMP/tastenest-scan"
+          report_dir="$RUNNER_TEMP/tastenest-megalinter-reports"
+          mkdir -p "$scan_dir" "$report_dir"
+
+          git diff --name-only -z --diff-filter=ACMRT \
+            "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/tastenest-changes"
+
+          count=0
+          while IFS= read -r -d '' file; do
+            if [[ -f "$file" && ! -L "$file" ]]; then
+              install -D -m 0644 -- "$file" "$scan_dir/$file"
+              printf 'Pregled: %s\n' "$file"
+              count=$((count + 1))
+            fi
+          done < "$RUNNER_TEMP/tastenest-changes"
+
+          echo "file_count=$count" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        if: steps.changes.outputs.file_count != '0'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            backend/package-lock.json
+
+      - name: Install ESLint configuration dependencies
+        if: steps.changes.outputs.file_count != '0'
+        run: |
+          npm ci --prefix backend --ignore-scripts
+          npm ci --prefix frontend --ignore-scripts
+
+      - name: Run MegaLinter on PR changes
+        id: scan
+        if: steps.changes.outputs.file_count != '0'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker run --rm \
+            -v "$RUNNER_TEMP/tastenest-scan:/tmp/lint" \
+            -v "$GITHUB_WORKSPACE:/opt/tastenest:ro" \
+            -v "$GITHUB_WORKSPACE/eslint.config.mjs:/tmp/lint/eslint.config.mjs:ro" \
+            -v "$GITHUB_WORKSPACE/eslint-agent-rules.mjs:/tmp/lint/eslint-agent-rules.mjs:ro" \
+            -v "$GITHUB_WORKSPACE/frontend/eslint.config.js:/tmp/lint/frontend/eslint.config.js:ro" \
+            -v "$GITHUB_WORKSPACE/backend/eslint.config.js:/tmp/lint/backend/eslint.config.js:ro" \
+            -v "$GITHUB_WORKSPACE/frontend/package.json:/tmp/lint/frontend/package.json:ro" \
+            -v "$GITHUB_WORKSPACE/backend/package.json:/tmp/lint/backend/package.json:ro" \
+            -v "$GITHUB_WORKSPACE/frontend/node_modules:/tmp/lint/frontend/node_modules:ro" \
+            -v "$GITHUB_WORKSPACE/backend/node_modules:/tmp/lint/backend/node_modules:ro" \
+            -v "$RUNNER_TEMP/tastenest-megalinter-reports:/tmp/reports" \
+            -e DEFAULT_WORKSPACE=/tmp/lint \
+            -e MEGALINTER_CONFIG=/opt/tastenest/.mega-linter.yml \
+            -e COPYPASTE_JSCPD_RULES_PATH=/opt/tastenest \
+            -e VALIDATE_ALL_CODEBASE=true \
+            -e APPLY_FIXES=none \
+            -e REPORT_OUTPUT_FOLDER=/tmp/reports \
+            ghcr.io/oxsecurity/megalinter-javascript:v10.2.0
+
+      - name: Upload MegaLinter report
+        id: report
+        if: always() && (steps.scan.outcome == 'success' || steps.scan.outcome == 'failure')
+        uses: actions/upload-artifact@v4
+        with:
+          name: megalinter-report
+          path: ${{ runner.temp }}/tastenest-megalinter-reports/
+          if-no-files-found: warn
+          retention-days: 7
+
+  megalinter-comment:
+    name: MegaLinter PR comment
+    needs: megalinter
+    if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+
+    steps:
+      - name: Comment analysis result
+        uses: actions/github-script@v7
+        env:
+          JOB_RESULT: ${{ needs.megalinter.result }}
+          SCAN_OUTCOME: ${{ needs.megalinter.outputs.scan_outcome }}
+          FILE_COUNT: ${{ needs.megalinter.outputs.file_count }}
+          REPORT_URL: ${{ needs.megalinter.outputs.report_url }}
+        with:
+          script: |
+            const { JOB_RESULT, SCAN_OUTCOME, FILE_COUNT, REPORT_URL } = process.env;
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+
+            const lines = [
+              '### MegaLinter',
+              `Rezultat preverjanja: **${JOB_RESULT}**`,
+              `Spremenjene datoteke za pregled: **${FILE_COUNT || '0'}**`,
+              `Zagon analize: **${SCAN_OUTCOME || 'ni bil izveden'}**`,
+              `[Podrobnosti zagona](${runUrl})`,
+            ];
+
+            if (REPORT_URL) lines.push(`[Poročilo MegaLinterja](${REPORT_URL})`);
 
             await github.rest.issues.createComment({
               ...context.repo,

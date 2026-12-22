@@ -1,6 +1,7 @@
 
 import js from "@eslint/js";
 import globals from "globals";
+import { agentRules } from "../eslint-agent-rules.mjs";
 
 export default [
   {
@@ -25,6 +26,7 @@ export default [
           varsIgnorePattern: "^_",
         },
       ],
+      ...agentRules,
     },
   },
 ];
