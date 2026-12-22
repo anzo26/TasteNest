@@ -18,6 +18,7 @@
     "**/.playwright-mcp/**",
     "**/megalinter-reports/**",
     "**/*.min.js",
-    "**/*.map"
+    "**/*.map",
+    "**/.github/workflows/*.lock.yml"
   ]
 }
