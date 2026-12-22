@@ -223,8 +223,12 @@ Aplikacija TasteNest uporablja avtomatiziran CI/CD cevovod z GitHub Actions. Wor
 | **Build** | Zgradi React frontend, pripravi backend in Docker sliko ter shrani artefakte. Za hitrejšo namestitev odvisnosti uporablja npm cache. |
 | **Test** | Izvede teste frontenda in backenda z Vitest. Poročili o pokritosti kode se shranita kot artefakta. |
 | **Deploy** | Ob uspešnem pushu na `main` objavi Docker sliko v GHCR, izvede Prisma migracije, sproži namestitev backenda na Render ter objavi frontend na Netlify. |
+| **E2E** | Playwright izvede pet glavnih uporabniških tokov. Ob napaki shrani videoposnetek in objavi povezavo na PR. |
+| **MegaLinter** | Preveri kakovost kode, podvajanje kode, varnostne težave in ranljivosti odvisnosti. |
+| **Agent Security Scan** | Aguara pregleda skille in konfiguracije agentov ob relevantnih spremembah, brez zagona MCP strežnikov. |
+| **Spec and ADR Compliance Review** | GitHub Agentic Workflows po združitvi PR preveri skladnost sprememb s specifikacijami in ADR-ji. Agent objavi povzetek in ob ugotovljenih neskladnostih ustvari issue. |
 
-Job `deploy` se izvede samo, če so jobi `lint`, `build` in `test` uspešni. V veji `main` so vsi trije določeni kot obvezne statusne preverbe pred združitvijo Pull Requesta.
+Job `deploy` se izvede samo, če so jobi `lint`, `build` in `test` uspešni. Pred združitvijo Pull Requesta so obvezna preverjanja `lint`, `build`, `test`, `e2e` in `megalinter`.
 
 Za deployment se uporabljajo artefakti iz faze `build`, brez ponovne gradnje aplikacije. Občutljive nastavitve so shranjene kot GitHub Environment Secrets v okolju `production`.
 
