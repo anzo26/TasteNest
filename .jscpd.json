@@ -1,0 +1,23 @@
+{
+  "threshold": 5,
+  "minLines": 5,
+  "minTokens": 50,
+  "ignore": [
+    "**/node_modules/**",
+    "**/.git/**",
+    "**/.prisma/**",
+    "**/generated/**",
+    "**/*.generated.*",
+    "**/package-lock.json",
+    "**/dist/**",
+    "**/build/**",
+    "**/coverage/**",
+    "**/test-results/**",
+    "**/playwright-report/**",
+    "**/blob-report/**",
+    "**/.playwright-mcp/**",
+    "**/megalinter-reports/**",
+    "**/*.min.js",
+    "**/*.map"
+  ]
+}

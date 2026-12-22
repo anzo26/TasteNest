@@ -2,14 +2,14 @@ import { execSync } from 'node:child_process';
 
 export default function setup({ config }) {
   const url = config.env.DATABASE_URL;
-  let allowed = false;
+  let allowed;
 
   try {
     const database = new URL(url);
     allowed = ['localhost', '127.0.0.1'].includes(database.hostname)
       && database.pathname === '/tastenest_test';
   } catch {
-    // An invalid URL must fail the same check without exposing its contents.
+    throw new Error('Backend testi zahtevajo veljaven URL lokalne testne baze.');
   }
 
   if (!allowed) {

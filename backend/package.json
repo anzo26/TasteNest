@@ -44,5 +44,11 @@
   },
   "prisma": {
     "seed": "node --env-file-if-exists=.env prisma/seed.js"
+  },
+  "overrides": {
+    "@prisma/config@6.19.3": {
+      "deepmerge-ts": "8.0.2",
+      "effect": "3.22.1"
+    }
   }
 }

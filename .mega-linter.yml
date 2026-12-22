@@ -1,0 +1,24 @@
+ENABLE_LINTERS:
+  - JAVASCRIPT_ES
+  - JSX_ESLINT
+  - COPYPASTE_JSCPD
+  - REPOSITORY_SEMGREP
+  - REPOSITORY_TRIVY
+
+VALIDATE_ALL_CODEBASE: false
+
+# Varnostni pregled kode za React in Express
+REPOSITORY_SEMGREP_RULESETS:
+  - p/react
+  - p/expressjs
+
+# Pregled znanih ranljivosti v odvisnostih npm
+REPOSITORY_TRIVY_ARGUMENTS:
+  - "--scanners"
+  - "vuln"
+  - "--include-dev-deps"
+  - "--exit-code"
+  - "1"
+
+JAVASCRIPT_ES_CONFIG_FILE: eslint.config.mjs
+JSX_ESLINT_CONFIG_FILE: eslint.config.mjs

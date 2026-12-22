@@ -2,6 +2,7 @@
 import js from "@eslint/js";
 import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
+import { agentRules } from "../eslint-agent-rules.mjs";
 
 export default [
   {
@@ -36,6 +37,7 @@ export default [
           argsIgnorePattern: "^_",
         },
       ],
+      ...agentRules,
     },
   },
 ];
