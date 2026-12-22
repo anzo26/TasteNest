@@ -1,0 +1,266 @@
+name: Spec and ADR Compliance Review
+
+on:
+  pull_request_target:
+    types: [closed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: spec-adr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  review:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout review instructions from the workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          sparse-checkout: .github/prompts/spec-adr-review.md
+          sparse-checkout-cone-mode: false
+
+      - name: Collect merged PR diff and documentation
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const fs = require('node:fs/promises');
+            const path = require('node:path');
+            const pr = context.payload.pull_request;
+            const params = { ...context.repo, pull_number: pr.number };
+            const sha = pr.merge_commit_sha;
+            if (!/^[a-f0-9]{40}$/.test(sha)) {
+              throw new Error('The merged PR has no valid final commit SHA.');
+            }
+
+            // The PR media type preserves the complete submitted patch across merge methods.
+            const [{ data: details }, { data: diff }, files, { data: tree }] = await Promise.all([
+              github.rest.pulls.get(params),
+              github.rest.pulls.get({ ...params, headers: { accept: 'application/vnd.github.diff' } }),
+              github.paginate(github.rest.pulls.listFiles, { ...params, per_page: 100 }),
+              github.rest.git.getTree({ ...context.repo, tree_sha: sha, recursive: '1' }),
+            ]);
+            const sections = typeof diff === 'string' ? (diff.match(/^diff --git /gm) ?? []).length : -1;
+            if (details.merge_commit_sha !== sha || files.length !== details.changed_files ||
+                sections !== files.length) {
+              throw new Error('GitHub did not return a complete diff for the merged PR.');
+            }
+            if (tree.truncated) {
+              throw new Error('GitHub returned an incomplete tree for the final commit.');
+            }
+
+            const required = [
+              'AGENTS.md',
+              'docs/02-funkcionalnosti-in-obseg.md',
+              'docs/03-podatkovni-model.md',
+              'docs/04-arhitektura-in-tehnoloski-sklad.md',
+              'docs/05-uporabniske-zgodbe.md',
+            ];
+            const documents = tree.tree.filter(entry =>
+              entry.type === 'blob' && ['100644', '100755'].includes(entry.mode) &&
+              (required.includes(entry.path) ||
+                /^docs\/(?:adr\/[^/]+\.md|specs\/.+\/(?:spec|plan)\.md)$/.test(entry.path))
+            );
+            const missing = required.filter(filename => !documents.some(entry => entry.path === filename));
+            const input = path.join(process.env.RUNNER_TEMP, 'spec-adr-input');
+            const output = path.join(process.env.RUNNER_TEMP, 'spec-adr-output');
+            await Promise.all([fs.mkdir(input), fs.mkdir(output)]);
+
+            for (const entry of documents) {
+              const { data: blob } = await github.rest.git.getBlob({ ...context.repo, file_sha: entry.sha });
+              if (blob.encoding !== 'base64') {
+                throw new Error('GitHub returned an unsupported encoding for a review document.');
+              }
+              const destination = path.join(input, entry.path);
+              await fs.mkdir(path.dirname(destination), { recursive: true });
+              await fs.writeFile(destination, Buffer.from(blob.content, 'base64'));
+            }
+            const manifest = {
+              number: pr.number,
+              sha,
+              files: files.flatMap(file => [file.filename, ...(file.previous_filename ? [file.previous_filename] : [])]),
+              documents: documents.map(entry => entry.path),
+              missing,
+            };
+            await Promise.all([
+              fs.writeFile(path.join(input, 'pull-request.diff'), diff),
+              fs.writeFile(path.join(input, 'context.json'), JSON.stringify(manifest, null, 2)),
+              fs.writeFile(path.join(output, 'context.json'), JSON.stringify(manifest)),
+            ]);
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install GitHub Copilot CLI
+        run: npm install --global @github/copilot@1.0.129
+
+      - name: Run read-only Copilot Fusion review
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+        run: |
+          if [[ -z "$COPILOT_GITHUB_TOKEN" ]]; then
+            echo "::error::Missing COPILOT_GITHUB_TOKEN repository secret."
+            exit 1
+          fi
+
+          prompt=$(cat .github/prompts/spec-adr-review.md)
+          cli_home=$(mktemp -d "$RUNNER_TEMP/spec-adr-copilot.XXXXXX")
+          cd "$RUNNER_TEMP/spec-adr-input"
+          if env -i "PATH=$PATH" "HOME=$cli_home" "COPILOT_HOME=$cli_home/.copilot" \
+              "COPILOT_GITHUB_TOKEN=$COPILOT_GITHUB_TOKEN" CI=true \
+              copilot --model fusion --fusion-tier standard --silent --stream off --no-color \
+                --no-auto-update --no-custom-instructions --disable-builtin-mcps \
+                --no-ask-user --sync-session=off --disallow-temp-dir --trust-folder \
+                --available-tools=view --allow-tool=read -p "$prompt" \
+                </dev/null >"$RUNNER_TEMP/spec-adr-output/review.json" 2>"$cli_home/stderr"; then
+            test -s "$RUNNER_TEMP/spec-adr-output/review.json" || {
+              echo "::error::Copilot Fusion returned an empty review."
+              exit 1
+            }
+          else
+            status=$?
+            echo "::error::Copilot Fusion failed with exit code $status. Check token access and Fusion availability."
+            exit "$status"
+          fi
+
+      - name: Transfer the review to the publication job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spec-adr-review
+          path: ${{ runner.temp }}/spec-adr-output
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  publish:
+    needs: review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Download the review from this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: spec-adr-review
+          path: ${{ runner.temp }}/spec-adr-output
+
+      - name: Validate and publish the review
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const pr = context.payload.pull_request;
+            const dir = path.join(process.env.RUNNER_TEMP, 'spec-adr-output');
+            const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'context.json'), 'utf8'));
+            const { number, sha, files, documents, missing } = manifest;
+            if (number !== pr.number || sha !== pr.merge_commit_sha) {
+              throw new Error('The review inputs do not match the merged PR.');
+            }
+
+            const invalid = field => { throw new Error(`Invalid Copilot review field: ${field}.`); };
+            const resultPath = path.join(dir, 'review.json');
+            if (fs.statSync(resultPath).size > 60_000) invalid('response size');
+            let report;
+            try {
+              report = JSON.parse(fs.readFileSync(resultPath, 'utf8'));
+            } catch {
+              invalid('JSON');
+            }
+            const object = (value, fields) => value && typeof value === 'object' &&
+              !Array.isArray(value) && Object.keys(value).length === fields.length &&
+              fields.every(field => Object.hasOwn(value, field));
+            const text = (value, max) => typeof value === 'string' && value.trim().length > 0 &&
+              value.length <= max && !/[\x00-\x1f\x7f]/.test(value);
+            const array = (value, max, check) => Array.isArray(value) &&
+              value.length <= max && value.every(check);
+            const isDocument = value => value !== 'AGENTS.md' && documents.includes(value);
+
+            if (!object(report, ['summary', 'references', 'findings', 'uncertainties'])) invalid('structure');
+            if (!text(report.summary, 2000)) invalid('summary');
+            if (!array(report.references, documents.length, isDocument) ||
+                new Set(report.references).size !== report.references.length) invalid('references');
+            if (!array(report.uncertainties, 30, value => text(value, 800))) invalid('uncertainties');
+            if (!array(report.findings, 30, finding =>
+              object(finding, ['file', 'location', 'evidence', 'reference', 'requirement', 'impact', 'fix']) &&
+              files.includes(finding.file) && text(finding.location, 160) &&
+              text(finding.evidence, 1000) && report.references.includes(finding.reference) &&
+              text(finding.requirement, 1000) && text(finding.impact, 1000) && text(finding.fix, 1000)
+            )) invalid('findings');
+
+            const count = report.findings.length;
+            const assessment = count > 0 ? 'NESKLADNO' :
+              report.uncertainties.length || missing.length || !report.references.length
+                ? 'NI MOGOČE PRESODITI' : 'SKLADNO';
+            // Render model strings as text and neutralize GitHub mentions and autolinks.
+            const plain = value => value.replace(/[&<>`*_~|\[\]#@:\\]/g, char => `&#${char.charCodeAt(0)};`);
+            const list = (items, fallback) => items.length ? items.map(item => `- ${plain(item)}`).join('\n') : fallback;
+            const uncertainties = [...report.uncertainties, ...missing.map(file => `V končnem commitu manjka ${file}.`)];
+            const review = [
+              '### Pregled skladnosti s specifikacijami in ADR-ji',
+              `PR #${number} · commit \`${sha}\``,
+              plain(report.summary),
+              '#### Relevantne specifikacije in ADR-ji',
+              list(report.references, 'Ni relevantnih sklicev.'),
+              `**Dokazana neskladja** · ${count}`,
+              '#### Nejasnosti in omejitve',
+              list(uncertainties, 'Brez zabeleženih nejasnosti.'),
+              `**Končna ocena** · ${assessment}`,
+            ].join('\n\n');
+            const marker = `<!-- spec-adr-review:pr:${number} -->`;
+            const title = `[Spec/ADR] Neskladnosti po združitvi PR #${number}`;
+            const issueBody = [
+              marker,
+              `Pregled združenega [PR #${number}](${process.env.GITHUB_SERVER_URL}/${context.repo.owner}/${context.repo.repo}/pull/${number}).`,
+              ...report.findings.map((item, index) => [
+                `### ${index + 1}. ${plain(item.file)} · ${plain(item.location)}`,
+                `- Dokaz iz sprememb · ${plain(item.evidence)}`,
+                `- Zahteva · ${plain(item.reference)} · ${plain(item.requirement)}`,
+                `- Vpliv · ${plain(item.impact)}`,
+                `- Predlagani popravek · ${plain(item.fix)}`,
+              ].join('\n')),
+            ].join('\n\n');
+            if (issueBody.length > 60_000 || review.length > 60_000) invalid('publication size');
+
+            const fromActions = item => item.user?.login === 'github-actions[bot]';
+            const params = { ...context.repo, issue_number: number };
+            const comments = await github.paginate(github.rest.issues.listComments, { ...params, per_page: 100 });
+            const comment = comments.find(item => fromActions(item) &&
+              (item.body?.startsWith(marker) ||
+                item.body?.includes('### Pregled skladnosti s specifikacijami in ADR-ji')));
+
+            let issue;
+            if (count > 0) {
+              // Include closed tickets so a rerun does not recreate a resolved issue.
+              for await (const page of github.paginate.iterator(github.rest.issues.listForRepo, {
+                ...context.repo, state: 'all', per_page: 100,
+              })) {
+                issue = page.data.find(item => !item.pull_request && fromActions(item) &&
+                  (item.body?.startsWith(marker) || item.title === title));
+                if (issue) break;
+              }
+              if (!issue) {
+                ({ data: issue } = await github.rest.issues.create({ ...context.repo, title, body: issueBody }));
+              }
+            }
+            const body = [marker, review, ...(issue ? [`**Issue z ugotovitvami** · #${issue.number}`] : [])].join('\n\n');
+            if (comment) {
+              if (comment.body !== body) {
+                await github.rest.issues.updateComment({ ...context.repo, comment_id: comment.id, body });
+              }
+            } else {
+              await github.rest.issues.createComment({ ...params, body });
+            }

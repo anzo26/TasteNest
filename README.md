@@ -226,11 +226,17 @@ Aplikacija TasteNest uporablja avtomatiziran CI/CD cevovod z GitHub Actions. Wor
 | **E2E** | Playwright izvede pet glavnih uporabniških tokov. Ob napaki shrani videoposnetek in objavi povezavo na PR. |
 | **MegaLinter** | Preveri kakovost kode, podvajanje kode, varnostne težave in ranljivosti odvisnosti. |
 | **Agent Security Scan** | Aguara pregleda skille in konfiguracije agentov ob relevantnih spremembah, brez zagona MCP strežnikov. |
-| **Spec and ADR Compliance Review** | GitHub Agentic Workflows po združitvi PR preveri skladnost sprememb s specifikacijami in ADR-ji. Agent objavi povzetek in ob ugotovljenih neskladnostih ustvari issue. |
+| **Spec and ADR Compliance Review** | GitHub Copilot CLI po združitvi PR v `main` preveri skladnost s specifikacijami in ADR-ji. Ločen job objavi povzetek in ob dokazanih neskladnostih ustvari največ en issue. |
 
 Job `deploy` se izvede samo, če so jobi `lint`, `build` in `test` uspešni. Pred združitvijo Pull Requesta so obvezna preverjanja `lint`, `build`, `test`, `e2e` in `megalinter`.
 
 Za deployment se uporabljajo artefakti iz faze `build`, brez ponovne gradnje aplikacije. Občutljive nastavitve so shranjene kot GitHub Environment Secrets v okolju `production`.
+
+### Pregled skladnosti s specifikacijami in ADR-ji
+
+[Workflow za pregled](.github/workflows/spec-adr-review.yml) ob združitvi PR v `main` neposredno zažene uradni paket `@github/copilot` s parametroma `--model fusion --fusion-tier standard`. Neposredni CLI nadomešča GitHub Agentic Workflows (gh-aw), ker naročnina GitHub Copilot Student omejuje neposredno izbiro posameznih modelov. CLI za sklepanje uporablja obstoječi repozitorijski secret `COPILOT_GITHUB_TOKEN` z dovoljenjem Copilot Requests.
+
+Pregled prebere dejanski diff PR-ja prek GitHub API-ja ter specifikacije, ADR-je in `AGENTS.md` iz končnega commita združitve. [Navodila za pregled](.github/prompts/spec-adr-review.md) se naložijo iz revizije workflowa. Copilot ima samo orodje za branje, MCP strežniki so izklopljeni. Ločen job z dovoljenji za komentarje in issues preveri obliko JSON in sklice, preden objavi povzetek. Ponovni zagon posodobi obstoječi komentar in uporabi morebitni že ustvarjeni issue za isti PR, tudi če je zaprt. Napaka CLI ali neveljaven rezultat ustavi objavo.
 
 ### Nameščena aplikacija
 
