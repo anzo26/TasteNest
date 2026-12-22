@@ -65,3 +65,10 @@ logs/
 *.code-workspace
 
 # Dokumentacija, SVG, PNG in datoteke z zaklenjenimi odvisnostmi se vključujejo.
+
+# Playwright E2E tests
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/
+e2e/blob-report/
+e2e/playwright/.cache/
