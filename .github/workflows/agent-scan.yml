@@ -6,8 +6,11 @@ on:
     paths:
       - '.agents/**'
       - '.codex/**'
+      - '.github/agents/**'
+      - '.github/skills/**'
+      - '.github/workflows/spec-adr-review.md'
       - 'AGENTS.md'
-
+      
 permissions:
   contents: read
   pull-requests: write
@@ -28,16 +31,29 @@ jobs:
         run: |
           report="$RUNNER_TEMP/agent-scan.log"
 
+          targets=(
+            .agents/skills
+            .codex/config.toml
+            .github/workflows/spec-adr-review.md
+            AGENTS.md
+          )
+
+          for directory in .github/agents .github/skills; do
+            if [ -d "$directory" ]; then
+              targets+=("$directory")
+            fi
+          done
+
           if docker run --rm \
             --network none \
             -v "$GITHUB_WORKSPACE:/repo:ro" \
             -w /repo \
             ghcr.io/garagon/aguara:0.31.0 \
-            scan .agents/skills .codex/config.toml AGENTS.md \
-            --project-policy ignore \
-            --fail-on-empty \
-            --fail-on high \
-            --no-color > "$report" 2>&1
+            scan "${targets[@]}" \
+              --project-policy ignore \
+              --fail-on-empty \
+              --fail-on high \
+              --no-color > "$report" 2>&1
           then
             status=0
           else
