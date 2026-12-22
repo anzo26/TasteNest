@@ -184,6 +184,133 @@ jobs:
           path: backend/coverage/
           if-no-files-found: warn
 
+  e2e:
+    name: e2e
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tastenest
+          POSTGRES_PASSWORD: e2e-ci-local
+          POSTGRES_DB: tastenest_e2e
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd "pg_isready -U tastenest -d tastenest_e2e"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      E2E_DATABASE_URL: postgresql://tastenest:e2e-ci-local@127.0.0.1:5434/tastenest_e2e?schema=public
+
+    outputs:
+      test_outcome: ${{ steps.playwright.outcome }}
+      video_url: ${{ steps.video.outputs.artifact-url }}
+      report_url: ${{ steps.report.outputs.artifact-url }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+            e2e/package-lock.json
+
+      - name: Install dependencies
+        run: |
+          npm ci --prefix backend
+          npm ci --prefix frontend
+          npm ci --prefix e2e
+
+      - name: Install Chromium and system dependencies
+        working-directory: e2e
+        run: npx playwright install --with-deps chromium
+
+      - name: Prepare E2E database and demo accounts
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ env.E2E_DATABASE_URL }}
+          SEED_DEMO_DATA: 'true'
+        run: |
+          export DEMO_PASSWORD="$(openssl rand -hex 16)"
+          echo "::add-mask::$DEMO_PASSWORD"
+          echo "E2E_DEMO_PASSWORD=$DEMO_PASSWORD" >> "$GITHUB_ENV"
+          npm run db:deploy
+          npm run db:seed
+
+      - name: Run Playwright tests
+        id: playwright
+        working-directory: e2e
+        run: npm test
+
+      - name: Upload videos of failed tests
+        id: video
+        if: failure() && steps.playwright.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failure-videos
+          path: e2e/test-results/**/*.webm
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload Playwright report
+        id: report
+        if: always() && (steps.playwright.outcome == 'success' || steps.playwright.outcome == 'failure')
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: e2e/playwright-report/
+          if-no-files-found: error
+          retention-days: 7
+
+  e2e-comment:
+    name: E2E PR comment
+    needs: e2e
+    if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+
+    steps:
+      - name: Comment E2E result on PR
+        uses: actions/github-script@v7
+        env:
+          JOB_RESULT: ${{ needs.e2e.result }}
+          TEST_OUTCOME: ${{ needs.e2e.outputs.test_outcome }}
+          VIDEO_URL: ${{ needs.e2e.outputs.video_url }}
+          REPORT_URL: ${{ needs.e2e.outputs.report_url }}
+        with:
+          script: |
+            const { JOB_RESULT, TEST_OUTCOME, VIDEO_URL, REPORT_URL } = process.env;
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+
+            const lines = [
+              '### Playwright E2E',
+              `Rezultat preverjanja: **${JOB_RESULT}**`,
+              `Zagon testov: **${TEST_OUTCOME || 'ni bil izveden'}**`,
+              `[Podrobnosti zagona](${runUrl})`,
+            ];
+
+            if (REPORT_URL) lines.push(`[HTML-poročilo](${REPORT_URL})`);
+            if (VIDEO_URL) lines.push(`[Prenesi videoposnetke neuspešnih testov](${VIDEO_URL})`);
+
+            await github.rest.issues.createComment({
+              ...context.repo,
+              issue_number: context.issue.number,
+              body: lines.join('\n\n'),
+            });
+
   deploy:
     name: deploy
     runs-on: ubuntu-latest
