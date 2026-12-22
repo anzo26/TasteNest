@@ -8,7 +8,6 @@ on:
       - '.codex/**'
       - '.github/agents/**'
       - '.github/skills/**'
-      - '.github/workflows/spec-adr-review.md'
       - 'AGENTS.md'
       
 permissions:
@@ -34,7 +33,6 @@ jobs:
           targets=(
             .agents/skills
             .codex/config.toml
-            .github/workflows/spec-adr-review.md
             AGENTS.md
           )
 
