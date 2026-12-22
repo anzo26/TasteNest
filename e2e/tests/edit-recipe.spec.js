@@ -88,5 +88,5 @@ await pastaQuantity.fill('600');
         page.getByText('400 g testenine')
     ).not.toBeVisible();
 
-    await expect(page.getByText(/^Avtor:/)).toContainText('45 min');
+    await expect(page.getByText(/^Avtor:/)).toContainText('46 min');
 });
