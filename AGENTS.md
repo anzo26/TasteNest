@@ -69,3 +69,15 @@ Po vsaki spremembi izvedi `npm run lint` in `npm test` v `frontend/` in `backend
 - Pred izvedbo `prisma migrate reset` ali `prisma db push` pridobi potrditev uporabnika, tudi če gre za lokalno bazo.
 - Pred zagonom backend testov preveri, da je `TEST_DATABASE_URL` usmerjen v namensko testno bazo, ne da bi izpisal povezovalni URL ali geslo.
 - Ne izvajaj `rm -rf`, `git push --force` ali drugih destruktivnih ukazov.
+
+## Varnostni pregled konfiguracije agenta
+
+Ob spremembah projektnih skillov, navodil ali konfiguracije Codex
+izvedi lokalni varnostni pregled z orodjem Aguara.
+
+Ukaz iz korena projekta:
+
+`aguara scan .agents/skills .codex/config.toml AGENTS.md --fail-on high --no-color`
+
+Pregled se samodejno izvede tudi v GitHub Actions.
+Med varnostnim pregledom ne zaganjaj strežnikov MCP.
